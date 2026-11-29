@@ -1,0 +1,335 @@
+const API_BASE = "";
+
+const categories = {
+    breakdown: "Поломка",
+    changeover: "Переналадка",
+    waiting_for_materials: "Ожидание сырья",
+    other: "Другое"
+};
+
+const statusMessage = document.getElementById("statusMessage");
+const loadButton = document.getElementById("loadButton");
+const shiftInput = document.getElementById("shiftId");
+const eventsContainer = document.getElementById("eventsContainer");
+
+let currentShift = null;
+
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
+}
+
+function showStatus(message, isError = false) {
+    statusMessage.textContent = message;
+    statusMessage.className = "status-message visible";
+
+    if (isError) {
+        statusMessage.classList.add("error");
+    }
+}
+
+function hideStatus() {
+    statusMessage.className = "status-message";
+}
+
+function formatDate(value) {
+    return new Date(value).toLocaleString("ru-RU", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+}
+
+function formatCategory(category) {
+    return categories[category] || category || "Не определено";
+}
+
+function setText(id, value) {
+    document.getElementById(id).textContent = value;
+}
+
+function renderMetrics(data) {
+    const metrics = data.metrics;
+    const production = data.production;
+
+    setText("oeeValue", `${metrics.oee}%`);
+    setText("availabilityValue", `${metrics.availability}%`);
+    setText("performanceValue", `${metrics.performance}%`);
+    setText("qualityValue", `${metrics.quality}%`);
+
+    setText("totalProduced", production.total);
+    setText("goodProduced", production.good);
+    setText("rejectedProduced", production.rejected);
+    setText("targetProduced", production.target_good);
+}
+
+function renderEvents(events) {
+    setText("eventCount", `${events.length} events`);
+
+    if (!events.length) {
+        eventsContainer.innerHTML =
+            '<p class="empty-state">Остановки не обнаружены</p>';
+        return;
+    }
+
+    eventsContainer.innerHTML = events.map((event, index) => {
+        const classification = event.classification || {};
+        const correction = event.supervisor_correction;
+        const finalCategory = event.final_category;
+        const aiCategory = classification.category;
+
+        const evidence = [
+            ...(event.messages || []),
+            ...(event.notes || [])
+        ];
+
+        const evidenceHTML = evidence.length
+            ? evidence.map(item => `<div>• ${escapeHTML(item)}</div>`).join("")
+            : "Нет дополнительной информации";
+
+        const optionsHTML = Object.entries(categories).map(
+            ([value, label]) => `
+                <option value="${value}"
+                    ${value === finalCategory ? "selected" : ""}>
+                    ${label}
+                </option>
+            `
+        ).join("");
+
+        return `
+            <article class="event-card">
+                <div class="event-top">
+                    <div>
+                        <h3>Downtime Event #${index + 1}</h3>
+                        <div class="event-time">
+                            ${formatDate(event.start)} –
+                            ${formatDate(event.end)}
+                        </div>
+                    </div>
+
+                    <div class="event-duration">
+                        ${event.duration_minutes} мин.
+                    </div>
+                </div>
+
+                <div class="category-badge">
+                    Итоговая категория: ${escapeHTML(formatCategory(finalCategory))}
+                </div>
+
+                <div class="event-evidence">
+                    <div>
+                        <strong>AI prediction:</strong>
+                        ${escapeHTML(formatCategory(aiCategory))}
+                        (${Math.round((classification.confidence || 0) * 100)}%)
+                    </div>
+
+                    <div>
+                        <strong>Причина:</strong>
+                        ${escapeHTML(classification.explanation || "Не указана")}
+                    </div>
+
+                    <div>
+                        <strong>Доказательства:</strong>
+                        ${evidenceHTML}
+                    </div>
+
+                    ${classification.requires_review
+                        ? '<div class="review-warning">Требуется проверка оператора</div>'
+                        : ''
+                    }
+
+                    ${correction
+                        ? `<div class="correction-info">
+                            <strong>Исправление оператора:</strong>
+                            ${escapeHTML(formatCategory(correction.corrected_category))}
+                            <br>
+                            ${escapeHTML(correction.comment || "Без комментария")}
+                           </div>`
+                        : ''
+                    }
+                </div>
+
+                <div class="correction-form">
+                    <label for="category-${index}">Категория оператора</label>
+
+                    <select id="category-${index}" class="category-select">
+                        ${optionsHTML}
+                    </select>
+
+                    <input
+                        type="text"
+                        class="correction-comment"
+                        placeholder="Комментарий оператора..."
+                        value="${escapeHTML(correction?.comment || "")}"
+                    >
+
+                    <button
+                        class="correction-button"
+                        data-correct="${index}"
+                    >
+                        Сохранить решение
+                    </button>
+                </div>
+
+                <div class="correction-feedback" aria-live="polite"></div>
+            </article>
+        `;
+    }).join("");
+}
+
+function renderCauses(causes) {
+    const container = document.getElementById("causesContainer");
+
+    const entries = Object.entries(causes || {});
+
+    if (!entries.length) {
+        container.innerHTML = '<p class="empty-state">Нет данных</p>';
+        return;
+    }
+
+    container.innerHTML = entries.map(([category, minutes]) => `
+        <div class="cause-row">
+            <span>${escapeHTML(formatCategory(category))}</span>
+            <strong>${minutes} мин.</strong>
+        </div>
+    `).join("");
+}
+
+function renderShiftInfo(data) {
+    const container = document.getElementById("shiftInfo");
+
+    const rows = [
+        ["Станок", data.machine_id],
+        ["Смена", data.shift_id],
+        ["Продукт", data.product],
+        ["Начало", formatDate(data.shift_start)],
+        ["Конец", formatDate(data.shift_end)],
+        ["Время работы", `${Math.round(data.operating_seconds / 60)} мин.`],
+        ["Плановое время", `${Math.round(data.planned_seconds / 60)} мин.`],
+        ["Покрытие данными", `${data.data_coverage?.coverage_percent ?? "—"}%`],
+        ["Потеря сигнала", `${Math.round((data.data_coverage?.missing_signal_seconds ?? 0) / 60)} мин.`],
+        ...(data.warnings || []).map(warning => ["Предупреждение", warning])
+    ];
+
+    container.innerHTML = rows.map(([label, value]) => `
+        <div class="info-row">
+            <span>${escapeHTML(label)}</span>
+            <strong>${escapeHTML(value)}</strong>
+        </div>
+    `).join("");
+}
+
+function renderDashboard(data) {
+    currentShift = data;
+
+    renderMetrics(data);
+    renderEvents(data.downtime_events || []);
+    renderCauses(data.downtime_by_cause || {});
+    renderShiftInfo(data);
+}
+
+async function loadAnalysis() {
+    const shiftId = shiftInput.value.trim();
+
+    if (!shiftId) {
+        showStatus("Введите ID смены.", true);
+        return;
+    }
+
+    loadButton.disabled = true;
+    showStatus("Загрузка анализа смены...");
+
+    try {
+        const response = await fetch(
+            `${API_BASE}/api/shifts/${encodeURIComponent(shiftId)}/analysis`
+        );
+
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.detail || "Не удалось загрузить анализ");
+        }
+
+        const data = await response.json();
+
+        renderDashboard(data);
+        hideStatus();
+
+    } catch (error) {
+        showStatus(`Ошибка: ${error.message}`, true);
+    } finally {
+        loadButton.disabled = false;
+    }
+}
+
+async function saveCorrection(eventIndex) {
+    if (!currentShift) return;
+
+    const event = currentShift.downtime_events[eventIndex];
+    const card = eventsContainer.children[eventIndex];
+
+    const categorySelect = card.querySelector(".category-select");
+    const commentInput = card.querySelector(".correction-comment");
+    const feedback = card.querySelector(".correction-feedback");
+    const button = card.querySelector(".correction-button");
+
+    button.disabled = true;
+    feedback.textContent = "Сохранение...";
+
+    try {
+        const response = await fetch(
+            `${API_BASE}/api/shifts/${encodeURIComponent(currentShift.shift_id)}/corrections`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    event_start: event.start,
+                    corrected_category: categorySelect.value,
+                    comment: commentInput.value.trim()
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.detail || "Не удалось сохранить исправление");
+        }
+
+        showStatus("Исправление сохранено. Обновляем анализ...");
+        await loadAnalysis();
+
+        showStatus("Решение оператора сохранено успешно.");
+
+    } catch (error) {
+        feedback.textContent = `Ошибка: ${error.message}`;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+loadButton.addEventListener("click", loadAnalysis);
+
+shiftInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+        loadAnalysis();
+    }
+});
+
+eventsContainer.addEventListener("click", event => {
+    const button = event.target.closest("[data-correct]");
+
+    if (button) {
+        saveCorrection(Number(button.dataset.correct));
+    }
+});
+
+// Automatically load S01 when the page opens.
+loadAnalysis();

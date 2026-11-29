@@ -63,8 +63,25 @@ def classify_downtime_event(event: dict) -> dict:
             0.60 + 0.10 * best_score
         )
 
+    # Select the category with the highest score
+    best_category = max(scores, key=scores.get)
+    best_score = scores[best_category]
+
+    has_conflicting_evidence = sum(
+        score > 0 for score in scores.values()
+    ) > 1
+
+    if best_score == 0:
+        best_category = "other"
+        confidence = 0.40
+    else:
+        confidence = min(
+            0.95,
+            0.60 + 0.10 * best_score
+        )
+
         # Reduce confidence if multiple categories have evidence
-        if sum(score > 0 for score in scores.values()) > 1:
+        if has_conflicting_evidence:
             confidence = max(0.50, confidence - 0.15)
 
     explanation = {
@@ -81,5 +98,5 @@ def classify_downtime_event(event: dict) -> dict:
         "explanation": explanation[best_category],
         "evidence": evidence,
         "matched_keywords": matched_keywords[best_category],
-        "requires_review": confidence < 0.70
+        "requires_review": confidence < 0.70 or has_conflicting_evidence
     }

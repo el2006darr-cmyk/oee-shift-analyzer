@@ -5,33 +5,56 @@ import pandas as pd
 from data_processing.oee_calculator import calculate_oee
 
 
-DATASET_DIR = (
+DATASET_ROOT = (
     Path(__file__).resolve().parents[1]
     / "dataset"
     / "teams"
-    / "basic"
-    / "S01"
 )
 
+ADVANCED_SHIFTS = {
+    f"S{i:02d}" for i in range(2, 11)
+}
 
-def load_csv(filename: str) -> pd.DataFrame:
-    path = DATASET_DIR / filename
+
+def get_dataset_dir(shift_id: str) -> Path:
+    if shift_id == "S01":
+        dataset_dir = DATASET_ROOT / "basic" / "S01"
+    elif shift_id in ADVANCED_SHIFTS:
+        dataset_dir = DATASET_ROOT / "advanced"
+    else:
+        raise ValueError(
+            f"Unsupported shift ID: {shift_id}. "
+            "Supported shifts: S01-S10"
+        )
+
+    if not dataset_dir.is_dir():
+        raise FileNotFoundError(
+            f"Dataset directory not found: {dataset_dir}"
+        )
+
+    return dataset_dir
+
+
+def load_csv(filename: str, dataset_dir: Path) -> pd.DataFrame:
+    path = dataset_dir / filename
 
     if not path.exists():
         raise FileNotFoundError(f"Dataset file not found: {path}")
 
     return pd.read_csv(path, encoding="utf-8-sig")
 
-
 def analyze_shift(shift_id: str = "S01") -> dict:
+    #Select dataset directory based on shift ID
+    dataset_dir = get_dataset_dir(shift_id)
+
     # Load all seven CSV files
-    shifts = load_csv("shifts.csv")
-    states = load_csv("states.csv")
-    cycles = load_csv("cycles.csv")
-    messages = load_csv("messages.csv")
-    notes = load_csv("notes.csv")
-    quality = load_csv("quality.csv")
-    planned_breaks = load_csv("planned_breaks.csv")
+    shifts = load_csv("shifts.csv", dataset_dir)
+    states = load_csv("states.csv", dataset_dir)
+    cycles = load_csv("cycles.csv", dataset_dir)
+    messages = load_csv("messages.csv", dataset_dir)
+    notes = load_csv("notes.csv", dataset_dir)
+    quality = load_csv("quality.csv", dataset_dir)
+    planned_breaks = load_csv("planned_breaks.csv", dataset_dir)
 
     # Find the requested shift
     shift_rows = shifts[shifts["shift_id"] == shift_id]
@@ -125,6 +148,13 @@ def analyze_shift(shift_id: str = "S01") -> dict:
 
     warnings = []
 
+    if no_signal_seconds > 0:
+        warnings.append(
+            f"Machine signal unavailable for "
+            f"{no_signal_seconds / 60:.1f} minutes. "
+            "Interpret availability and OEE with caution."
+        )
+
     if cycle_produced != total_produced:
         warnings.append(
             "Cycle production does not match quality summary"
@@ -166,6 +196,13 @@ def analyze_shift(shift_id: str = "S01") -> dict:
             "notes": related_notes["comment"].tolist()
         })
 
+    observed_seconds = operating_seconds + stop_seconds
+
+    data_coverage_percent = round(
+        min(observed_seconds / planned_seconds, 1.0) * 100,
+        2
+    )
+
     return {
         "machine_id": machine_id,
         "shift_id": shift_id,
@@ -174,6 +211,11 @@ def analyze_shift(shift_id: str = "S01") -> dict:
         "shift_end": shift["end"],
         "planned_seconds": planned_seconds,
         "operating_seconds": operating_seconds,
+        "data_coverage": {
+            "observed_seconds": observed_seconds,
+            "missing_signal_seconds": no_signal_seconds,
+            "coverage_percent": data_coverage_percent
+        },
         "state_durations_seconds": {
             "RUN": operating_seconds,
             "STOP": stop_seconds,

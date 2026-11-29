@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OEE Shift Analyzer</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/app.js" defer></script>
+</head>
+<body>
+
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-icon">O</div>
+            <div>
+                <h1>OEE Shift Analyzer</h1>
+                <p>Industrial performance monitoring</p>
+            </div>
+        </div>
+
+        <div class="system-status">
+            <span class="status-dot"></span>
+            API monitoring
+        </div>
+    </header>
+
+    <main class="container">
+
+        <section class="page-heading">
+            <div>
+                <p class="eyebrow">PRODUCTION OVERVIEW</p>
+                <h2>Shift Dashboard</h2>
+                <p class="subtitle">Анализ эффективности производственной смены</p>
+            </div>
+
+            <div class="shift-selector">
+                <label for="shiftId">Shift ID</label>
+                <input type="text" id="shiftId" value="S01">
+                <button id="loadButton">Загрузить</button>
+            </div>
+        </section>
+
+        <div id="statusMessage" class="status-message">
+            Загрузка данных...
+        </div>
+
+        <section class="metrics-grid">
+
+            <article class="metric-card oee-card">
+                <p>Overall Equipment Effectiveness</p>
+                <h3 id="oeeValue">—</h3>
+                <span>OEE</span>
+            </article>
+
+            <article class="metric-card">
+                <p>Availability</p>
+                <h3 id="availabilityValue">—</h3>
+                <span>Доступность</span>
+            </article>
+
+            <article class="metric-card">
+                <p>Performance</p>
+                <h3 id="performanceValue">—</h3>
+                <span>Производительность</span>
+            </article>
+
+            <article class="metric-card">
+                <p>Quality</p>
+                <h3 id="qualityValue">—</h3>
+                <span>Качество</span>
+            </article>
+
+        </section>
+
+        <section class="section">
+            <div class="section-heading">
+                <div>
+                    <h2>Production Summary</h2>
+                    <p>Производственные показатели</p>
+                </div>
+            </div>
+
+            <div class="production-grid">
+                <article class="production-card">
+                    <span>Всего произведено</span>
+                    <strong id="totalProduced">—</strong>
+                </article>
+
+                <article class="production-card">
+                    <span>Годная продукция</span>
+                    <strong id="goodProduced">—</strong>
+                </article>
+
+                <article class="production-card">
+                    <span>Брак</span>
+                    <strong id="rejectedProduced">—</strong>
+                </article>
+
+                <article class="production-card">
+                    <span>Цель смены</span>
+                    <strong id="targetProduced">—</strong>
+                </article>
+            </div>
+        </section>
+
+        <section class="content-grid">
+
+            <div class="section">
+                <div class="section-heading">
+                    <div>
+                        <h2>Downtime Events</h2>
+                        <p>Остановки оборудования</p>
+                    </div>
+                    <span id="eventCount" class="count-badge">0 events</span>
+                </div>
+
+                <div id="eventsContainer" class="events-container">
+                    <p class="empty-state">Нет данных</p>
+                </div>
+            </div>
+
+            <aside class="sidebar">
+
+                <section class="section">
+                    <div class="section-heading">
+                        <div>
+                            <h2>Downtime by Cause</h2>
+                            <p>Причины простоя</p>
+                        </div>
+                    </div>
+
+                    <div id="causesContainer" class="causes-container">
+                        <p class="empty-state">Нет данных</p>
+                    </div>
+                </section>
+
+                <section class="section shift-info">
+                    <div class="section-heading">
+                        <div>
+                            <h2>Shift Information</h2>
+                            <p>Информация о смене</p>
+                        </div>
+                    </div>
+
+                    <div id="shiftInfo">
+                        <p class="empty-state">Нет данных</p>
+                    </div>
+                </section>
+
+            </aside>
+
+        </section>
+
+        <footer>
+            <span>OEE Shift Analyzer</span>
+            <span>Hackathon MVP · 2026</span>
+        </footer>
+
+    </main>
+
+</body>
+</html>
