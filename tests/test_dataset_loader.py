@@ -142,6 +142,7 @@ def test_downtime_events_match_stop_intervals(shift_id):
 
 def test_s01_has_full_data_coverage():
     result = analyze_shift("S01")
+    assert result["data_source"] == "csv"
 
     coverage = result["data_coverage"]
 

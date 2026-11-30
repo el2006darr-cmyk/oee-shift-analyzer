@@ -2,7 +2,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from data_processing.csv_schema import CSV_COLUMNS
 from data_processing.oee_calculator import calculate_oee
+from data_processing.postgres_shifts import load_imported_shift
 
 
 DATASET_ROOT = (
@@ -44,18 +46,22 @@ def load_csv(filename: str, dataset_dir: Path) -> pd.DataFrame:
     return pd.read_csv(path, encoding="utf-8-sig")
 
 def analyze_shift(shift_id: str = "S01") -> dict:
-    #Select dataset directory based on shift ID
-    dataset_dir = get_dataset_dir(shift_id)
+    imported = load_imported_shift(shift_id)
+    if imported is None:
+        directory = get_dataset_dir(shift_id)
+        tables = {name: load_csv(f"{name}.csv", directory) for name in CSV_COLUMNS}
+    else:
+        tables = {
+            name: pd.DataFrame(imported[name], columns=columns)
+            for name, columns in CSV_COLUMNS.items()
+        }
+    result = analyze_tables(shift_id, tables)
+    result["data_source"] = "csv" if imported is None else "postgresql"
+    return result
 
-    # Load all seven CSV files
-    shifts = load_csv("shifts.csv", dataset_dir)
-    states = load_csv("states.csv", dataset_dir)
-    cycles = load_csv("cycles.csv", dataset_dir)
-    messages = load_csv("messages.csv", dataset_dir)
-    notes = load_csv("notes.csv", dataset_dir)
-    quality = load_csv("quality.csv", dataset_dir)
-    planned_breaks = load_csv("planned_breaks.csv", dataset_dir)
 
+def analyze_tables(shift_id: str, tables: dict) -> dict:
+    shifts = tables["shifts"]
     # Find the requested shift
     shift_rows = shifts[shifts["shift_id"] == shift_id]
 
@@ -72,12 +78,11 @@ def analyze_shift(shift_id: str = "S01") -> dict:
             & (df["shift_id"] == shift_id)
         ].copy()
 
-    states = filter_shift(states)
-    cycles = filter_shift(cycles)
-    messages = filter_shift(messages)
-    notes = filter_shift(notes)
-    quality = filter_shift(quality)
-    planned_breaks = filter_shift(planned_breaks)
+    states = filter_shift(tables["states"])
+    cycles = filter_shift(tables["cycles"])
+    messages = filter_shift(tables["messages"])
+    notes = filter_shift(tables["notes"])
+    quality = filter_shift(tables["quality"])
 
     if len(quality) != 1:
         raise ValueError("Expected exactly one quality summary")
@@ -85,16 +90,16 @@ def analyze_shift(shift_id: str = "S01") -> dict:
     # Parse timestamps into timezone-aware values
     for column in ["start", "end"]:
         states[column] = pd.to_datetime(
-            states[column], utc=True
+            states[column], utc=True, format="ISO8601"
         )
 
     messages["time"] = pd.to_datetime(
-        messages["time"], utc=True
+        messages["time"], utc=True, format="ISO8601"
     )
 
     for column in ["start", "end"]:
         notes[column] = pd.to_datetime(
-            notes[column], utc=True
+            notes[column], utc=True, format="ISO8601"
         )
 
     # Calculate duration of every machine state
@@ -168,7 +173,7 @@ def analyze_shift(shift_id: str = "S01") -> dict:
     # Match messages and supervisor notes to STOP intervals
     downtime_events = []
 
-    stop_rows = states[states["state"] == "STOP"]
+    stop_rows = states[states["state"] == "STOP"].sort_values("start")
 
     for _, stop in stop_rows.iterrows():
         stop_start = stop["start"]

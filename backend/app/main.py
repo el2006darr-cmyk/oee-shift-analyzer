@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from data_processing.oee_calculator import calculate_oee
 from data_processing.dataset_loader import analyze_shift
+from data_processing.postgres_shifts import ShiftStoreUnavailable
 from ai_module.downtime_classifier import classify_downtime_event
 from ai_module.corrections import (
     save_correction,
@@ -108,6 +109,8 @@ def get_shift_analysis(shift_id: str):
 
         return result
 
+    except ShiftStoreUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error))
     except ValueError as error:
@@ -157,6 +160,8 @@ def create_correction(
             "corrected_category": data.corrected_category
         }
 
+    except ShiftStoreUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error))
     except ValueError as error:

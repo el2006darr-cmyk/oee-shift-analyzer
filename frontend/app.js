@@ -7,12 +7,26 @@ const categories = {
     other: "Другое"
 };
 
+const stopCountRules = new Intl.PluralRules("ru-RU");
+const stopCountWords = { one: "остановка", few: "остановки", many: "остановок" };
+const warningTranslations = {
+    "Cycle production does not match quality summary": "Выпуск по циклам не совпадает с данными контроля качества.",
+    "Quality summary does not cover the whole shift": "Данные контроля качества охватывают только часть смены."
+};
+
 const statusMessage = document.getElementById("statusMessage");
 const loadButton = document.getElementById("loadButton");
 const shiftInput = document.getElementById("shiftId");
+const roleSelect = document.getElementById("roleSelect");
+const adminPanel = document.getElementById("adminPanel");
 const eventsContainer = document.getElementById("eventsContainer");
 
 let currentShift = null;
+
+function applyRole() {
+    document.body.dataset.role = roleSelect.value;
+    adminPanel.hidden = roleSelect.value !== "admin";
+}
 
 function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -54,7 +68,21 @@ function setText(id, value) {
     document.getElementById(id).textContent = value;
 }
 
+function translateWarning(warning) {
+    const missingSignal = /^Machine signal unavailable for ([\d.]+) minutes\./.exec(warning);
+    if (missingSignal) {
+        const minutes = Number(missingSignal[1]).toLocaleString("ru-RU");
+        return `Сигнал станка отсутствовал ${minutes} мин. Доступность и эффективность рассчитаны по неполным данным.`;
+    }
+    return warningTranslations[warning] || "Проверьте данные смены.";
+}
+
 function renderMetrics(data) {
+    // Сервер считает OEE как произведение доступности, производительности и качества.
+    // Доступность = время RUN из states / плановое время из shifts.
+    // Производительность = (цикл из shifts / число гнёзд) × выпуск из quality / время RUN.
+    // Качество = (выпуск − брак) / выпуск по quality. Цель смены берётся из shifts.target_good.
+    // При импорте эти наборы находятся в PostgreSQL oee_imported_shifts.payload.
     const metrics = data.metrics;
     const production = data.production;
 
@@ -69,8 +97,18 @@ function renderMetrics(data) {
     setText("targetProduced", production.target_good);
 }
 
+function renderAdminData(data) {
+    const sourceNames = { csv: "Демонстрационный CSV", postgresql: "PostgreSQL" };
+    const {total, cycle_produced: cycleProduced} = data.production;
+    // Сервер суммирует cycles.produced. Сравниваем его с итогом quality.produced.
+    setText("adminDataSource", sourceNames[data.data_source] || "—");
+    setText("adminCycleProduced", cycleProduced ?? "—");
+    setText("adminProductionDifference", cycleProduced == null ? "—" : cycleProduced - total);
+}
+
 function renderEvents(events) {
-    setText("eventCount", `${events.length} events`);
+    const count = events.length;
+    setText("eventCount", `${count} ${stopCountWords[stopCountRules.select(count)]}`);
 
     if (!events.length) {
         eventsContainer.innerHTML =
@@ -106,7 +144,7 @@ function renderEvents(events) {
             <article class="event-card">
                 <div class="event-top">
                     <div>
-                        <h3>Downtime Event #${index + 1}</h3>
+                        <h3>Остановка № ${index + 1}</h3>
                         <div class="event-time">
                             ${formatDate(event.start)} –
                             ${formatDate(event.end)}
@@ -124,9 +162,9 @@ function renderEvents(events) {
 
                 <div class="event-evidence">
                     <div>
-                        <strong>AI prediction:</strong>
+                        <strong>Предположение ИИ:</strong>
                         ${escapeHTML(formatCategory(aiCategory))}
-                        (${Math.round((classification.confidence || 0) * 100)}%)
+                        (оценка модели ${Math.round((classification.confidence || 0) * 100)}%)
                     </div>
 
                     <div>
@@ -184,6 +222,8 @@ function renderEvents(events) {
 }
 
 function renderCauses(causes) {
+    // Сервер складывает длительности STOP из states по итоговой категории каждой остановки.
+    // Она берётся из SQLite corrections, если мастер сохранил решение, иначе из прогноза модели.
     const container = document.getElementById("causesContainer");
 
     const entries = Object.entries(causes || {});
@@ -202,6 +242,8 @@ function renderCauses(causes) {
 }
 
 function renderShiftInfo(data) {
+    // Покрытие данными — доля наблюдаемых RUN и STOP в плановом времени смены.
+    // Потеря сигнала — сумма интервалов NO_SIGNAL из states.
     const container = document.getElementById("shiftInfo");
 
     const rows = [
@@ -214,7 +256,7 @@ function renderShiftInfo(data) {
         ["Плановое время", `${Math.round(data.planned_seconds / 60)} мин.`],
         ["Покрытие данными", `${data.data_coverage?.coverage_percent ?? "—"}%`],
         ["Потеря сигнала", `${Math.round((data.data_coverage?.missing_signal_seconds ?? 0) / 60)} мин.`],
-        ...(data.warnings || []).map(warning => ["Предупреждение", warning])
+        ...(data.warnings || []).map(warning => ["Предупреждение", translateWarning(warning)])
     ];
 
     container.innerHTML = rows.map(([label, value]) => `
@@ -225,15 +267,14 @@ function renderShiftInfo(data) {
     `).join("");
 }
 
-
 function renderPerformanceChart(metrics) {
     const container = document.getElementById("performanceChart");
 
     const items = [
-        { label: "OEE", key: "oee", color: "#38bdf8" },
-        { label: "Availability", key: "availability", color: "#34d399" },
-        { label: "Performance", key: "performance", color: "#a78bfa" },
-        { label: "Quality", key: "quality", color: "#fbbf24" }
+        { label: "ОЭО", key: "oee", color: "#38bdf8" },
+        { label: "Доступность", key: "availability", color: "#34d399" },
+        { label: "Производительность", key: "performance", color: "#a78bfa" },
+        { label: "Качество", key: "quality", color: "#fbbf24" }
     ];
 
     container.innerHTML = items.map(item => {
@@ -261,6 +302,8 @@ function renderPerformanceChart(metrics) {
 
 
 function renderStateChart(stateDurations) {
+    // Сервер суммирует интервалы из states по состояниям. Диаграмма показывает их долю
+    // в общей длительности всех полученных интервалов, включая перерыв и потерю сигнала.
     const donut = document.getElementById("stateDonut");
     const legend = document.getElementById("stateLegend");
 
@@ -333,13 +376,14 @@ function renderDashboard(data) {
     renderEvents(data.downtime_events || []);
     renderCauses(data.downtime_by_cause || {});
     renderShiftInfo(data);
+    renderAdminData(data);
 }
 
 async function loadAnalysis() {
     const shiftId = shiftInput.value.trim();
 
     if (!shiftId) {
-        showStatus("Введите ID смены.", true);
+        showStatus("Введите код смены.", true);
         return;
     }
 
@@ -352,8 +396,14 @@ async function loadAnalysis() {
         );
 
         if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.detail || "Не удалось загрузить анализ");
+            const error = await response.json().catch(() => ({}));
+            const message = error.detail?.startsWith?.("Unsupported shift ID:")
+                ? "Смена не найдена. Проверьте код."
+                : response.status === 503
+                    ? "Хранилище смен временно недоступно."
+                    : "Не удалось загрузить данные смены.";
+            showStatus(message, true);
+            return;
         }
 
         const data = await response.json();
@@ -361,15 +411,15 @@ async function loadAnalysis() {
         renderDashboard(data);
         hideStatus();
 
-    } catch (error) {
-        showStatus(`Ошибка: ${error.message}`, true);
+    } catch {
+        showStatus("Не удалось загрузить данные смены. Проверьте связь с сервером.", true);
     } finally {
         loadButton.disabled = false;
     }
 }
 
 async function saveCorrection(eventIndex) {
-    if (!currentShift) return;
+    if (!currentShift || roleSelect.value === "admin") return;
 
     const event = currentShift.downtime_events[eventIndex];
     const card = eventsContainer.children[eventIndex];
@@ -398,10 +448,11 @@ async function saveCorrection(eventIndex) {
             }
         );
 
-        const result = await response.json();
-
         if (!response.ok) {
-            throw new Error(result.detail || "Не удалось сохранить исправление");
+            feedback.textContent = response.status === 404
+                ? "Остановка не найдена. Загрузите смену повторно."
+                : "Не удалось сохранить решение оператора.";
+            return;
         }
 
         showStatus("Исправление сохранено. Обновляем анализ...");
@@ -409,14 +460,15 @@ async function saveCorrection(eventIndex) {
 
         showStatus("Решение оператора сохранено успешно.");
 
-    } catch (error) {
-        feedback.textContent = `Ошибка: ${error.message}`;
+    } catch {
+        feedback.textContent = "Не удалось сохранить решение. Проверьте связь с сервером.";
     } finally {
         button.disabled = false;
     }
 }
 
 loadButton.addEventListener("click", loadAnalysis);
+roleSelect.addEventListener("change", applyRole);
 
 shiftInput.addEventListener("keydown", event => {
     if (event.key === "Enter") {
@@ -432,5 +484,5 @@ eventsContainer.addEventListener("click", event => {
     }
 });
 
-// Automatically load S01 when the page opens.
+applyRole();
 loadAnalysis();

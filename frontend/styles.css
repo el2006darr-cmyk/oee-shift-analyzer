@@ -100,6 +100,40 @@ input {
     margin-bottom: 25px;
 }
 
+.page-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px 20px;
+}
+
+.role-control {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.role-control select {
+    padding: 10px 12px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font: inherit;
+}
+
+.role-control select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+body[data-role="admin"] .correction-form {
+    display: none;
+}
+
 .eyebrow {
     color: var(--accent);
     font-size: 11px;
@@ -438,6 +472,11 @@ footer {
 
     .page-heading h2 {
         font-size: 25px;
+    }
+
+    .page-controls {
+        justify-content: flex-start;
+        width: 100%;
     }
 
     .shift-selector {

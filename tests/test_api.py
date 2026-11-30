@@ -33,7 +33,7 @@ def test_root_endpoint():
 
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
-    assert "OEE Shift Analyzer" in response.text
+    assert "Анализ производственной смены" in response.text
 
 
 def test_health_endpoint():

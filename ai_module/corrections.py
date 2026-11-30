@@ -1,11 +1,13 @@
 import sqlite3
+from os import getenv
 from pathlib import Path
 
-DB_PATH = (
+DEFAULT_DB_PATH = (
     Path(__file__).resolve().parents[1]
     / "dataset"
     / "supervisor_corrections.db"
 )
+DB_PATH = Path(getenv("OEE_CORRECTIONS_DB") or DEFAULT_DB_PATH)
 
 CATEGORIES = {
     "breakdown",

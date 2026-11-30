@@ -3,24 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OEE Shift Analyzer</title>
+    <title>Анализ производственной смены</title>
     <link rel="stylesheet" href="/static/styles.css">
     <script src="/static/app.js" defer></script>
 </head>
-<body>
+<body data-role="supervisor">
 
     <header class="topbar">
         <div class="brand">
-            <div class="brand-icon">O</div>
+            <div class="brand-icon" aria-hidden="true">О</div>
             <div>
-                <h1>OEE Shift Analyzer</h1>
-                <p>Industrial performance monitoring</p>
+                <h1>Анализ производственной смены</h1>
+                <p>Мониторинг работы оборудования</p>
             </div>
         </div>
 
         <div class="system-status">
             <span class="status-dot"></span>
-            API monitoring
+            Мониторинг сервера
         </div>
     </header>
 
@@ -28,15 +28,22 @@
 
         <section class="page-heading">
             <div>
-                <p class="eyebrow">PRODUCTION OVERVIEW</p>
-                <h2>Shift Dashboard</h2>
-                <p class="subtitle">Анализ эффективности производственной смены</p>
+                <h2>Сводка по смене</h2>
             </div>
 
-            <div class="shift-selector">
-                <label for="shiftId">Shift ID</label>
-                <input type="text" id="shiftId" value="S01">
-                <button id="loadButton">Загрузить</button>
+            <div class="page-controls">
+                <div class="role-control">
+                    <label for="roleSelect">Роль</label>
+                    <select id="roleSelect">
+                        <option value="supervisor" selected>Мастер</option>
+                        <option value="admin">Администратор</option>
+                    </select>
+                </div>
+                <div class="shift-selector">
+                    <label for="shiftId">Код смены</label>
+                    <input type="text" id="shiftId" value="S01">
+                    <button id="loadButton">Загрузить</button>
+                </div>
             </div>
         </section>
 
@@ -47,27 +54,24 @@
         <section class="metrics-grid">
 
             <article class="metric-card oee-card">
-                <p>Overall Equipment Effectiveness</p>
+                <p>Общая эффективность оборудования</p>
                 <h3 id="oeeValue">—</h3>
-                <span>OEE</span>
+                <span>ОЭО</span>
             </article>
 
             <article class="metric-card">
-                <p>Availability</p>
+                <p>Доступность</p>
                 <h3 id="availabilityValue">—</h3>
-                <span>Доступность</span>
             </article>
 
             <article class="metric-card">
-                <p>Performance</p>
+                <p>Производительность</p>
                 <h3 id="performanceValue">—</h3>
-                <span>Производительность</span>
             </article>
 
             <article class="metric-card">
-                <p>Quality</p>
+                <p>Качество</p>
                 <h3 id="qualityValue">—</h3>
-                <span>Качество</span>
             </article>
 
         </section>
@@ -75,8 +79,7 @@
         <section class="section">
             <div class="section-heading">
                 <div>
-                    <h2>Production Summary</h2>
-                    <p>Производственные показатели</p>
+                    <h2>Производственные показатели</h2>
                 </div>
             </div>
 
@@ -108,8 +111,7 @@
             <article class="section chart-panel">
                 <div class="section-heading">
                     <div>
-                        <h2>OEE Performance Breakdown</h2>
-                        <p>Компоненты эффективности оборудования</p>
+                        <h2>Компоненты эффективности</h2>
                     </div>
                 </div>
                 <div id="performanceChart" class="performance-chart">
@@ -120,8 +122,7 @@
             <article class="section chart-panel">
                 <div class="section-heading">
                     <div>
-                        <h2>Machine State Distribution</h2>
-                        <p>Распределение времени работы станка</p>
+                        <h2>Распределение времени станка</h2>
                     </div>
                 </div>
 
@@ -146,10 +147,9 @@
             <div class="section">
                 <div class="section-heading">
                     <div>
-                        <h2>Downtime Events</h2>
-                        <p>Остановки оборудования</p>
+                        <h2>Остановки оборудования</h2>
                     </div>
-                    <span id="eventCount" class="count-badge">0 events</span>
+                    <span id="eventCount" class="count-badge">0 остановок</span>
                 </div>
 
                 <div id="eventsContainer" class="events-container">
@@ -159,11 +159,28 @@
 
             <aside class="sidebar">
 
+                <section class="section" id="adminPanel" hidden>
+                    <div class="section-heading">
+                        <h2>Проверка данных</h2>
+                    </div>
+                    <div class="info-row">
+                        <span>Источник смены</span>
+                        <strong id="adminDataSource">—</strong>
+                    </div>
+                    <div class="info-row">
+                        <span>Выпуск по циклам</span>
+                        <strong id="adminCycleProduced">—</strong>
+                    </div>
+                    <div class="info-row">
+                        <span>Расхождение с учётом ОТК</span>
+                        <strong id="adminProductionDifference">—</strong>
+                    </div>
+                </section>
+
                 <section class="section">
                     <div class="section-heading">
                         <div>
-                            <h2>Downtime by Cause</h2>
-                            <p>Причины простоя</p>
+                            <h2>Простой по причинам</h2>
                         </div>
                     </div>
 
@@ -175,8 +192,7 @@
                 <section class="section shift-info">
                     <div class="section-heading">
                         <div>
-                            <h2>Shift Information</h2>
-                            <p>Информация о смене</p>
+                            <h2>Информация о смене</h2>
                         </div>
                     </div>
 
@@ -190,8 +206,8 @@
         </section>
 
         <footer>
-            <span>OEE Shift Analyzer</span>
-            <span>Hackathon MVP · 2026</span>
+            <span>Анализ производственной смены</span>
+            <span>Прототип хакатона · 2026</span>
         </footer>
 
     </main>

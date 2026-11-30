@@ -1,102 +1,88 @@
 import re
+from ai_module.text_model import load_model
 
 
 CATEGORIES = {
     "breakdown": "Поломка",
     "changeover": "Переналадка",
     "waiting_for_materials": "Ожидание сырья",
-    "other": "Другое"
+    "other": "Другое",
 }
 
-
+# Retain the existing diagnostic field separately from model scoring.
 KEYWORDS = {
-    "breakdown": [
-        "давлен", "теч", "полом", "неисправ",
-        "авари", "ремонт", "ошибк", "сбой"
-    ],
-    "changeover": [
-        "переналад", "смена изделия", "смена форм",
-        "настройк", "перестро"
-    ],
-    "waiting_for_materials": [
-        "бункер", "гранул", "сырь", "материал",
-        "подвез", "поставк", "законч"
-    ]
+    "breakdown": (
+        "давлен", "теч", "полом", "неисправ", "авари", "ремонт", "ошибк", "сбой"
+    ),
+    "changeover": (
+        "переналад", "смена изделия", "смена форм", "настройк", "перестро"
+    ),
+    "waiting_for_materials": (
+        "бункер", "гранул", "сырь", "материал", "подвез", "поставк", "законч"
+    ),
 }
+
+MIN_SCORE = 0.60
+REVIEW_SCORE = 0.75
+MIN_SUPPORT = 0.24
+REVIEW_SUPPORT = 0.34
 
 
 def classify_downtime_event(event: dict) -> dict:
-    messages = event.get("messages", [])
-    notes = event.get("notes", [])
+    messages = event.get("messages") or []
+    notes = event.get("notes") or []
+    evidence = [line for line in (*messages, *notes) if isinstance(line, str) and line.strip()]
+    candidates = {}
+    model = load_model()
 
-    evidence = messages + notes
-    text = " ".join(evidence).lower()
+    for source, lines in (("Станок", messages), ("Мастер", notes)):
+        for line in lines:
+            if not isinstance(line, str):
+                continue
+            for phrase in re.split(r"[.!?;\n]+", line):
+                scores = model.predict(phrase)
+                if not scores:
+                    continue
+                category, score = scores[0]
+                if category == "other" or score < MIN_SCORE:
+                    continue
+                # A large Bayes score on unfamiliar wording can still be a poor match.
+                support = model.support(phrase, category)
+                if support < MIN_SUPPORT or support <= model.support(phrase, "other"):
+                    continue
+                sources = candidates.setdefault(category, {})
+                previous_score, previous_support, _ = sources.get(source, (0.0, 0.0, ""))
+                if (support, score) > (previous_support, previous_score):
+                    sources[source] = (score, support, phrase.strip())
 
-    scores = {
-        category: 0
-        for category in CATEGORIES
+    category_scores = {
+        category: max(score for score, _, _ in sources.values())
+        for category, sources in candidates.items()
     }
+    category = max(category_scores, key=category_scores.get, default="other")
+    score = category_scores.get(category, 0.0)
+    conflict = len(candidates) > 1
+    winning_sources = candidates.get(category, {})
+    weak_single_source = len(winning_sources) == 1 and all(
+        support < REVIEW_SUPPORT for _, support, _ in winning_sources.values()
+    )
+    explanation = "Недостаточно признаков. Уточните причину остановки."
+    if candidates:
+        reasons = []
+        for item, sources in candidates.items():
+            excerpts = ", ".join(f"{source}: «{phrase}»" for source, (_, _, phrase) in sources.items())
+            reasons.append(f"{CATEGORIES[item]}. {excerpts}.")
+        explanation = " ".join(reasons)
+        if conflict:
+            explanation = "Есть разные признаки возможной причины. " + explanation
 
-    matched_keywords = {
-        category: []
-        for category in CATEGORIES
-    }
-
-    # Search for category-related keywords
-    for category, keywords in KEYWORDS.items():
-        for keyword in keywords:
-            if keyword in text:
-                scores[category] += 1
-                matched_keywords[category].append(keyword)
-
-    # Select the category with the highest score
-    best_category = max(scores, key=scores.get)
-    best_score = scores[best_category]
-
-    if best_score == 0:
-        best_category = "other"
-        confidence = 0.40
-    else:
-        total_matches = sum(scores.values())
-        confidence = min(
-            0.95,
-            0.60 + 0.10 * best_score
-        )
-
-    # Select the category with the highest score
-    best_category = max(scores, key=scores.get)
-    best_score = scores[best_category]
-
-    has_conflicting_evidence = sum(
-        score > 0 for score in scores.values()
-    ) > 1
-
-    if best_score == 0:
-        best_category = "other"
-        confidence = 0.40
-    else:
-        confidence = min(
-            0.95,
-            0.60 + 0.10 * best_score
-        )
-
-        # Reduce confidence if multiple categories have evidence
-        if has_conflicting_evidence:
-            confidence = max(0.50, confidence - 0.15)
-
-    explanation = {
-        "breakdown": "Обнаружены признаки неисправности оборудования или ремонта.",
-        "changeover": "Обнаружены признаки переналадки или смены изделия.",
-        "waiting_for_materials": "Обнаружены признаки нехватки или ожидания сырья.",
-        "other": "Недостаточно признаков для определения конкретной причины."
-    }
-
+    text = " ".join(evidence).lower().replace("ё", "е")
     return {
-        "category": best_category,
-        "category_name": CATEGORIES[best_category],
-        "confidence": round(confidence, 2),
-        "explanation": explanation[best_category],
+        "category": category,
+        "category_name": CATEGORIES[category],
+        "confidence": round(score, 2),
+        "explanation": explanation,
         "evidence": evidence,
-        "matched_keywords": matched_keywords[best_category],
-        "requires_review": confidence < 0.70 or has_conflicting_evidence
+        "matched_keywords": [word for word in KEYWORDS.get(category, ()) if word in text],
+        "requires_review": conflict or score < REVIEW_SCORE or weak_single_source,
     }

@@ -1,0 +1,41 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:${OEE_PORT:-8000}:8000"
+    environment:
+      OEE_DATABASE_URL: postgresql://oee@db:5432/oee
+      PGPASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your shell}"
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - python -m data_processing.ingestion --init-only && python -m data_processing.ingestion dataset/teams/basic/S01 dataset/teams/advanced && exec python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
+    volumes:
+      - corrections:/var/lib/oee
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 15s
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: oee
+      POSTGRES_USER: oee
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your shell}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "oee", "-d", "oee"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  corrections:
+  postgres_data:
