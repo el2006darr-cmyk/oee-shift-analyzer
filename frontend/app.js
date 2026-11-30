@@ -225,10 +225,111 @@ function renderShiftInfo(data) {
     `).join("");
 }
 
+
+function renderPerformanceChart(metrics) {
+    const container = document.getElementById("performanceChart");
+
+    const items = [
+        { label: "OEE", key: "oee", color: "#38bdf8" },
+        { label: "Availability", key: "availability", color: "#34d399" },
+        { label: "Performance", key: "performance", color: "#a78bfa" },
+        { label: "Quality", key: "quality", color: "#fbbf24" }
+    ];
+
+    container.innerHTML = items.map(item => {
+        const value = Number(metrics[item.key] ?? 0);
+        const safeValue = Number.isFinite(value) ? value : 0;
+        const width = Math.max(0, Math.min(safeValue, 100));
+
+        return `
+            <div class="performance-item">
+                <div class="performance-label">
+                    <span>${item.label}</span>
+                    <strong>${safeValue.toFixed(2)}%</strong>
+                </div>
+
+                <div class="performance-track">
+                    <div
+                        class="performance-fill"
+                        style="width: ${width}%; background: ${item.color}"
+                    ></div>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+
+function renderStateChart(stateDurations) {
+    const donut = document.getElementById("stateDonut");
+    const legend = document.getElementById("stateLegend");
+
+    const states = [
+        { key: "RUN", label: "Работа", color: "#34d399" },
+        { key: "STOP", label: "Остановка", color: "#fb7185" },
+        { key: "BREAK", label: "Перерыв", color: "#fbbf24" },
+        { key: "NO_SIGNAL", label: "Нет сигнала", color: "#a78bfa" }
+    ];
+
+    const values = states.map(state => {
+        const raw = Number(stateDurations[state.key] ?? 0);
+        return {
+            ...state,
+            seconds: Number.isFinite(raw) ? Math.max(0, raw) : 0
+        };
+    });
+
+    const totalSeconds = values.reduce(
+        (sum, state) => sum + state.seconds,
+        0
+    );
+
+    const totalMinutes = totalSeconds / 60;
+
+    setText("stateTotal", totalMinutes.toFixed(0));
+
+    if (totalSeconds === 0) {
+        donut.style.background = "var(--surface-light)";
+        legend.innerHTML = '<p class="empty-state">Нет данных</p>';
+        return;
+    }
+
+    let currentPercent = 0;
+
+    const gradient = values.map(state => {
+        const start = currentPercent;
+        const percentage = state.seconds / totalSeconds * 100;
+        currentPercent += percentage;
+
+        return `${state.color} ${start}% ${currentPercent}%`;
+    });
+
+    donut.style.background = `conic-gradient(${gradient.join(", ")})`;
+
+    legend.innerHTML = values.map(state => {
+        const minutes = state.seconds / 60;
+        const percentage = state.seconds / totalSeconds * 100;
+
+        return `
+            <div class="legend-item">
+                <div
+                    class="legend-dot"
+                    style="background: ${state.color}"
+                ></div>
+                <span>${state.label}</span>
+                <strong>${minutes.toFixed(0)} мин (${percentage.toFixed(1)}%)</strong>
+            </div>
+        `;
+    }).join("");
+}
+
+
 function renderDashboard(data) {
     currentShift = data;
 
     renderMetrics(data);
+    renderPerformanceChart(data.metrics || {});
+    renderStateChart(data.state_durations_seconds || {});
     renderEvents(data.downtime_events || []);
     renderCauses(data.downtime_by_cause || {});
     renderShiftInfo(data);

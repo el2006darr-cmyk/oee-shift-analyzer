@@ -103,6 +103,44 @@
             </div>
         </section>
 
+        <section class="charts-grid">
+
+            <article class="section chart-panel">
+                <div class="section-heading">
+                    <div>
+                        <h2>OEE Performance Breakdown</h2>
+                        <p>Компоненты эффективности оборудования</p>
+                    </div>
+                </div>
+                <div id="performanceChart" class="performance-chart">
+                    <p class="empty-state">Ожидание данных...</p>
+                </div>
+            </article>
+
+            <article class="section chart-panel">
+                <div class="section-heading">
+                    <div>
+                        <h2>Machine State Distribution</h2>
+                        <p>Распределение времени работы станка</p>
+                    </div>
+                </div>
+
+                <div class="state-chart-layout">
+                    <div id="stateDonut" class="state-donut">
+                        <div class="donut-center">
+                            <strong id="stateTotal">—</strong>
+                            <span>Всего минут</span>
+                        </div>
+                    </div>
+
+                    <div id="stateLegend" class="state-legend">
+                        <p class="empty-state">Ожидание данных...</p>
+                    </div>
+                </div>
+            </article>
+
+        </section>
+
         <section class="content-grid">
 
             <div class="section">
