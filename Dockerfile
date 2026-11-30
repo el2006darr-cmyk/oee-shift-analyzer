@@ -18,6 +18,8 @@ COPY data_processing/ data_processing/
 COPY dataset/teams/ dataset/teams/
 COPY frontend/ frontend/
 
+RUN chmod -R a+rX /app
+
 USER oee
 EXPOSE 8000
 CMD ["python", "-m", "uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
